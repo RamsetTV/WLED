@@ -167,7 +167,10 @@ class PWMFanUsermod : public Usermod {
         if (temp > -100.0f) return temp; // the Temperature usermod reports -127 C when the sensor could not be read
       }
       #elif defined(USERMOD_SHT)
-      if (tempUM != nullptr && tempUM->isShtReady()) return tempUM->getTemperatureC();
+      if (tempUM != nullptr) {
+        float temp = tempUM->getTemperatureC();
+        if (temp != 0.0f) return temp; // the SHT usermod has no public validity flag; it reports exactly 0.0 until the first reading
+      }
       #endif
       return NAN;
     }
