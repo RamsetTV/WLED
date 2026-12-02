@@ -102,8 +102,8 @@ class PWMFanUsermod : public Usermod {
       // start of tacho measurement
       // detach interrupt while calculating rpm
       detachInterrupt(digitalPinToInterrupt(tachoPin)); 
-      // calculate rpm
-      last_rpm = (unsigned long)(counter_rpm * 60000UL) / numberOfInterrupsInOneSingleRotation / msInterval;
+      // calculate rpm (64-bit intermediate: counter_rpm * 60000 overflows 32 bits above 71582 pulses per interval)
+      last_rpm = (uint64_t)counter_rpm * 60000ULL / numberOfInterrupsInOneSingleRotation / msInterval;
 
       // reset counter
       counter_rpm = 0; 
