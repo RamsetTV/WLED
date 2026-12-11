@@ -1,0 +1,4 @@
+{
+  "name": "LED_Controller_board",
+  "build": { "libArchive": false }
+}
