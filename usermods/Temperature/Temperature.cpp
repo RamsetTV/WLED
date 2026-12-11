@@ -2,6 +2,10 @@
 
 static void mode_temperature();
 
+// --- LED-Controller V2 (2026-11-19): zuletzt gelesene Messdaten des Fuehlers fuer die Diagnose ---
+static uint8_t lcDiagPad[9]  = {0,0,0,0,0,0,0,0,0};
+static uint8_t lcDiagPadCrc  = 255;       // 1 = Pruefsumme der Messdaten stimmt, 0 = falsch, 255 = noch nie gelesen
+
 //Dallas sensor quick (& dirty) reading. Credit to - Author: Peter Scargill, August 17th, 2013
 float UsermodTemperature::readDallas() {
   byte data[9];
@@ -11,6 +15,8 @@ float UsermodTemperature::readDallas() {
     oneWire->skip();                      // skip ROM
     oneWire->write(0xBE);                 // read (temperature) from EEPROM
     oneWire->read_bytes(data, 9);         // first 2 bytes contain temperature
+    memcpy(lcDiagPad, data, 9);
+    lcDiagPadCrc = (OneWire::crc8(data,8) == data[8]) ? 1 : 0;
     #ifdef WLED_DEBUG
     if (OneWire::crc8(data,8) != data[8]) {
       DEBUG_PRINTLN(F("CRC error reading temperature."));
@@ -110,6 +116,29 @@ void UsermodTemperature::publishHomeAssistantAutodiscovery() {
 }
 #endif
 
+// --- LED-Controller V2 (2026-11-19): Diagnose + erneute Suche, wenn der Fuehler beim Start nicht antwortet ---
+static uint8_t  lcDiagPres  = 255;        // Antwort auf den Reset-Puls (1 = Baustein meldet sich, 0 = nichts, 255 = nie versucht)
+static uint8_t  lcDiagN     = 0;          // Anzahl gefundener 1-Wire-Bausteine (egal welcher Typ)
+static uint8_t  lcDiagRom[8] = {0,0,0,0,0,0,0,0};   // Kennung des ersten gefundenen Bausteins
+static uint16_t lcDiagTries = 0;          // Anzahl der Suchlaeufe
+static void lcDiagScan(OneWire *ow) {
+  uint8_t a[8] = {0,0,0,0,0,0,0,0};
+  lcDiagPres = ow->reset();
+  lcDiagN = 0;
+  ow->reset_search();
+  delay(10);
+  while (lcDiagN < 8 && ow->search(a)) { if (!lcDiagN) memcpy(lcDiagRom, a, 8); lcDiagN++; }
+  ow->reset_search();
+  if (lcDiagTries < 65535) lcDiagTries++;
+}
+// Baustein mit bekannter Typkennung, aber falscher Pruefsumme in der Seriennummer (Nachbau, z. B. Mysentech MY18B20):
+// trotzdem verwenden - gelesen wird ohnehin ohne Seriennummer (Skip ROM), es haengt nur EIN Fuehler am Pin.
+static uint8_t lcAcceptFamily() {
+  if (lcDiagPres != 1 || lcDiagN < 1) return 0;
+  switch (lcDiagRom[0]) { case 0x10: case 0x22: case 0x28: case 0x3B: case 0x42: return lcDiagRom[0]; }
+  return 0;
+}
+
 void UsermodTemperature::setup() {
   int retries = 10;
   sensorFound = 0;
@@ -120,11 +149,13 @@ void UsermodTemperature::setup() {
     // pin retrieved from cfg.json (readFromConfig()) prior to running setup()
     if (temperaturePin >= 0 && PinManager::allocatePin(temperaturePin, true, PinOwner::UM_Temperature)) {
       oneWire = new OneWire(temperaturePin);
+      lcDiagScan(oneWire);
       if (oneWire->reset()) {
         while (!findSensor() && retries--) {
           delay(25); // try to find sensor
         }
       }
+      if (!sensorFound) sensorFound = lcAcceptFamily();
       if (parasite && PinManager::allocatePin(parasitePin, true, PinOwner::UM_Temperature)) {
         pinMode(parasitePin, OUTPUT);
         digitalWrite(parasitePin, LOW); // deactivate power (close MOSFET)
@@ -144,7 +175,18 @@ void UsermodTemperature::setup() {
 }
 
 void UsermodTemperature::loop() {
-  if (!enabled || !sensorFound || strip.isUpdating()) return;
+  if (!enabled || strip.isUpdating()) return;
+  if (!sensorFound) {
+    // LED-Controller V2: beim Start nicht gefunden -> alle 15 s erneut suchen (Original gibt nach dem Start auf)
+    static unsigned long lcLastSearch = 0;
+    if (initDone && temperaturePin >= 0 && oneWire != nullptr && millis() - lcLastSearch > 15000) {
+      lcLastSearch = millis();
+      lcDiagScan(oneWire);
+      if (lcDiagPres) findSensor();
+      if (!sensorFound) sensorFound = lcAcceptFamily();
+    }
+    return;
+  }
 
   static uint8_t errorCount = 0;
   unsigned long now = millis();
@@ -230,6 +272,17 @@ void UsermodTemperature::addToJsonInfo(JsonObject& root) {
 
   JsonObject user = root["u"];
   if (user.isNull()) user = root.createNestedObject("u");
+
+  if (temperature <= -100.0f) {
+    // LED-Controller V2: Diagnosezeile nur im Fehlerfall (Seriennummer, Messdaten, Pruefsummen)
+    JsonArray dg = user.createNestedArray(F("Temp-Diagnose"));
+    char lcD[150];
+    uint8_t romCrc = (OneWire::crc8(lcDiagRom, 7) == lcDiagRom[7]) ? 1 : 0;
+    snprintf_P(lcD, sizeof(lcD), PSTR("pres=%u n=%u rom=%02X%02X%02X%02X%02X%02X%02X%02X romcrc=%u typ=%02X pad=%02X%02X%02X%02X%02X%02X%02X%02X%02X padcrc=%u lauf=%u"),
+               lcDiagPres, lcDiagN, lcDiagRom[0], lcDiagRom[1], lcDiagRom[2], lcDiagRom[3], lcDiagRom[4], lcDiagRom[5], lcDiagRom[6], lcDiagRom[7], romCrc, sensorFound,
+               lcDiagPad[0], lcDiagPad[1], lcDiagPad[2], lcDiagPad[3], lcDiagPad[4], lcDiagPad[5], lcDiagPad[6], lcDiagPad[7], lcDiagPad[8], lcDiagPadCrc, lcDiagTries);
+    dg.add(String(lcD));
+  }
 
   JsonArray temp = user.createNestedArray(FPSTR(_name));
 
