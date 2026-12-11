@@ -2,6 +2,13 @@
 #include <INA226_WE.h>
 
 #define INA226_ADDRESS 0x40 // Default I2C address for INA226
+// LED-Controller V2: Shunt in Mikroohm (Kommawerte in mOhm moeglich, z. B. 1,3 mOhm = 1300)
+#ifndef INA226_SHUNT_UOHM
+#define INA226_SHUNT_UOHM 1000000
+#endif
+#ifndef INA226_CURRENT_RANGE_MA
+#define INA226_CURRENT_RANGE_MA 1000
+#endif
 
 #define DEFAULT_CHECKINTERVAL 60000
 #define DEFAULT_INASAMPLES 128
@@ -83,7 +90,7 @@ private:
     uint8_t _i2cAddress;
     uint16_t _checkInterval; // milliseconds, user settings is in seconds
     float _decimalFactor;    // a power of 10 factor. 1 would be no change, 10 is one decimal, 100 is two etc. User sees a power of 10 (0, 1, 2, ..)
-    uint16_t _shuntResistor; // Shunt resistor value in milliohms
+    uint32_t _shuntResistorUOhm; // Shunt resistor value in micro-ohms (Konfig-Seite: mOhm mit Komma)
     uint16_t _currentRange;  // Expected maximum current in milliamps
 
     uint8_t _lastStatus = 0;
@@ -140,7 +147,7 @@ private:
             _ina226->setMeasureMode(CONTINUOUS);
         }
 
-        _ina226->setResistorRange(static_cast<float>(_shuntResistor) / 1000.0, static_cast<float>(_currentRange) / 1000.0);
+        _ina226->setResistorRange(static_cast<float>(_shuntResistorUOhm) / 1000000.0f, static_cast<float>(_currentRange) / 1000.0);
     }
 
     void fetchAndPushValues()
@@ -321,8 +328,8 @@ public:
         _i2cAddress = INA226_ADDRESS;
         _checkInterval = DEFAULT_CHECKINTERVAL;
         _decimalFactor = 100;
-        _shuntResistor = 1000;
-        _currentRange = 1000;
+        _shuntResistorUOhm = INA226_SHUNT_UOHM;
+        _currentRange = INA226_CURRENT_RANGE_MA;
     }
 
     void setup()
@@ -446,7 +453,7 @@ public:
         top[F("INASamples")] = _settingInaSamples;
         top[F("INAConversionTime")] = _settingInaConversionTimeUs << 2;
         top[F("Decimals")] = log10f(_decimalFactor);
-        top[F("ShuntResistor")] = _shuntResistor;
+        top[F("ShuntResistor")] = static_cast<float>(_shuntResistorUOhm) / 1000.0f; // mOhm
         top[F("CurrentRange")] = _currentRange;
 #ifndef WLED_DISABLE_MQTT
         top[F("MqttPublish")] = _mqttPublish;
@@ -511,7 +518,13 @@ public:
         else
             configComplete = false;
 
-        configComplete &= getJsonValue(top[F("ShuntResistor")], _shuntResistor);
+        {
+            float shuntMilliOhms;
+            if (getJsonValue(top[F("ShuntResistor")], shuntMilliOhms) && shuntMilliOhms > 0.0f)
+                _shuntResistorUOhm = static_cast<uint32_t>(shuntMilliOhms * 1000.0f + 0.5f);
+            else
+                configComplete = false;
+        }
         configComplete &= getJsonValue(top[F("CurrentRange")], _currentRange);
 
 #ifndef WLED_DISABLE_MQTT
