@@ -304,7 +304,7 @@
 #endif
 
 //APA102
-#ifdef WLED_USE_ETHERNET
+#if defined(WLED_USE_ETHERNET) && !defined(WLED_USE_W5500)  // with the W5500 the SPI3 host belongs to the Ethernet chip
 // fix for #2542 (by @BlackBird77)
 #define B_HS_DOT_3 NeoPixelBus<DotStarBgrFeature, DotStarEsp32HspiHzMethod> //hardware HSPI (was DotStarEsp32DmaHspi5MhzMethod in NPB @ 2.6.9)
 #else
@@ -321,7 +321,7 @@
 #define B_SS_LPO_3 NeoPixelBus<Lpd6803GrbFeature, Lpd6803Method>
 
 //WS2801
-#ifdef WLED_USE_ETHERNET
+#if defined(WLED_USE_ETHERNET) && !defined(WLED_USE_W5500)
 #define B_HS_WS1_3 NeoPixelBus<NeoRbgFeature, Ws2801MethodBase<TwoWireHspiImple<SpiSpeedHz>>>
 #else
 #define B_HS_WS1_3 NeoPixelBus<NeoRbgFeature, Ws2801SpiHzMethod>

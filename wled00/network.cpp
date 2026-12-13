@@ -1,6 +1,9 @@
 #include "wled.h"
 #include "fcn_declare.h"
 #include "wled_ethernet.h"
+#ifdef WLED_USE_W5500
+#include "w5500_eth.h"
+#endif
 
 
 #if defined(ARDUINO_ARCH_ESP32) && defined(WLED_USE_ETHERNET)
@@ -175,7 +178,65 @@ const ethernet_settings ethernetBoards[] = {
     ETH_PHY_LAN8720,     // eth_type
     ETH_CLOCK_GPIO0_IN   // eth_clk_mode
   },
+
+#ifdef WLED_USE_W5500
+ // WLED_ETH_W5500 (16) - W5500 SPI Ethernet module. The RMII settings of this table do not apply, the pins and the
+ // SPI clock come from the build flags (see const.h); the entry only keeps the table size in line with WLED_NUM_ETH_TYPES.
+  {
+    0,                   // eth_address
+    -1,                  // eth_power
+    -1,                  // eth_mdc
+    -1,                  // eth_mdio
+    ETH_PHY_LAN8720,     // eth_type
+    ETH_CLOCK_GPIO0_IN   // eth_clk_mode
+  },
+#endif
 };
+
+#ifdef WLED_USE_W5500
+// SCK, MOSI, MISO, CS, INT, RST (-1 = not connected)
+const int8_t w5500_pins[WLED_W5500_PIN_COUNT] = { W5500_SCK, W5500_MOSI, W5500_MISO, W5500_CS, W5500_INT, W5500_RST };
+
+// Starts the W5500. Pins are allocated here and released again if the module does not start.
+static bool initW5500()
+{
+  // pins must be usable GPIOs of this chip (flash, PSRAM and USB pins are refused); the pin manager would accept any pin for Ethernet
+  const bool pinIsOutput[WLED_W5500_PIN_COUNT] = { true, true, false, true, false, true };
+  for (unsigned i = 0; i < WLED_W5500_PIN_COUNT; i++) {
+    if (w5500_pins[i] >= 0 && !PinManager::isPinOk(w5500_pins[i], pinIsOutput[i])) {
+      DEBUG_PRINTF_P(PSTR("initE: W5500 pin %d is not usable\n"), (int)w5500_pins[i]);
+      return false;
+    }
+  }
+  if (w5500_pins[4] < 0) return false;   // INT is required
+  managed_pin_type pinsToAllocate[WLED_W5500_PIN_COUNT] = {
+    { (int8_t)W5500_SCK,  true  },
+    { (int8_t)W5500_MOSI, true  },
+    { (int8_t)W5500_MISO, false },
+    { (int8_t)W5500_CS,   true  },
+    { (int8_t)W5500_INT,  false },
+    { (int8_t)W5500_RST,  true  },   // optional, -1 = no-op
+  };
+  if (!PinManager::allocateMultiplePins(pinsToAllocate, WLED_W5500_PIN_COUNT, PinOwner::Ethernet)) {
+    DEBUG_PRINTLN(F("initE: Failed to allocate W5500 pins"));
+    return false;
+  }
+
+  bool started;
+  // https://github.com/wled/WLED/issues/5247 (static address as for the other Ethernet types)
+  if (multiWiFi[0].staticIP != (uint32_t)0x00000000 && multiWiFi[0].staticGW != (uint32_t)0x00000000) {
+    started = W5500Eth.begin(multiWiFi[0].staticIP, multiWiFi[0].staticGW, multiWiFi[0].staticSN, dnsAddress);
+  } else {
+    started = W5500Eth.begin(IPAddress((uint32_t)0), IPAddress((uint32_t)0), IPAddress((uint32_t)0), IPAddress((uint32_t)0));
+  }
+  if (!started) {
+    DEBUG_PRINTLN(F("initE: W5500 not started"));
+    PinManager::deallocateMultiplePins(pinsToAllocate, WLED_W5500_PIN_COUNT, PinOwner::Ethernet);
+    return false;
+  }
+  return true;
+}
+#endif
 
 // sanity checks for ethernet config table and WLED_ETH_DEFAULT
 static_assert((sizeof(ethernetBoards)/sizeof(ethernetBoards[0])) == WLED_NUM_ETH_TYPES, "WLED_NUM_ETH_TYPES does not match size of ethernetBoards[] table.");
@@ -200,6 +261,15 @@ bool initEthernet()
   }
 
   DEBUG_PRINTF_P(PSTR("initE: Attempting ETH config: %d\n"), ethernetType);
+
+#ifdef WLED_USE_W5500
+  if (ethernetType == WLED_ETH_W5500) {
+    if (!initW5500()) return false;
+    successfullyConfiguredEthernet = true;
+    DEBUG_PRINTLN(F("initE: *** W5500 Ethernet successfully configured! ***"));
+    return true;
+  }
+#endif
 
   // Ethernet initialization should only succeed once -- else reboot required
   ethernet_settings es = ethernetBoards[ethernetType];
@@ -481,6 +551,9 @@ void WiFiEvent(WiFiEvent_t event)
     case ARDUINO_EVENT_ETH_CONNECTED:
       {
       DEBUG_PRINTLN(F("ETH-E: Connected"));
+      #ifdef WLED_USE_W5500
+      W5500Eth.wledSawLink = true;
+      #endif
       if (!apActive) {
         WiFi.disconnect(true); // disable WiFi entirely
       }

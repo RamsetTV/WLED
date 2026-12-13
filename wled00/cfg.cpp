@@ -918,6 +918,11 @@ void serializeConfig(JsonObject root) {
   ethernet["type"] = ethernetType;
   if (ethernetType != WLED_ETH_NONE && ethernetType < WLED_NUM_ETH_TYPES) {
     JsonArray pins = ethernet.createNestedArray("pin");
+#ifdef WLED_USE_W5500
+    if (ethernetType == WLED_ETH_W5500) {
+      if (W5500Eth.isStarted()) for (unsigned p=0; p<WLED_W5500_PIN_COUNT; p++) if (w5500_pins[p] >= 0) pins.add(w5500_pins[p]);
+    } else {
+#endif
     for (unsigned p=0; p<WLED_ETH_RSVD_PINS_COUNT; p++) pins.add(esp32_nonconfigurable_ethernet_pins[p].pin);
     if (ethernetBoards[ethernetType].eth_power>=0)     pins.add(ethernetBoards[ethernetType].eth_power);
     if (ethernetBoards[ethernetType].eth_mdc>=0)       pins.add(ethernetBoards[ethernetType].eth_mdc);
@@ -934,6 +939,9 @@ void serializeConfig(JsonObject root) {
         pins.add(17);
         break;
     }
+#ifdef WLED_USE_W5500
+    }
+#endif
   }
 #endif
 

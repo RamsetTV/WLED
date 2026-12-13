@@ -395,7 +395,17 @@ static_assert(WLED_MAX_BUSSES <= 32, "WLED_MAX_BUSSES exceeds hard limit");
 #define BTN_TYPE_TOUCH_SWITCH     9
 
 //Ethernet board types
-#define WLED_NUM_ETH_TYPES        16
+#ifdef WLED_USE_W5500
+  #ifndef WLED_USE_ETHERNET
+    #error "WLED_USE_W5500 requires WLED_USE_ETHERNET"
+  #endif
+  #ifndef ARDUINO_ARCH_ESP32
+    #error "WLED_USE_W5500 is only available on ESP32"
+  #endif
+  #define WLED_NUM_ETH_TYPES      17
+#else
+  #define WLED_NUM_ETH_TYPES      16
+#endif
 
 
 #define WLED_ETH_NONE              0
@@ -414,6 +424,58 @@ static_assert(WLED_MAX_BUSSES <= 32, "WLED_MAX_BUSSES exceeds hard limit");
 #define WLED_ETH_GLEDOPTO         13
 #define WLED_ETH_QUINLED_V4_UNOQUAD  14
 #define WLED_ETH_QUINLED_V4_OCTA     15
+#define WLED_ETH_W5500               16  // W5500 SPI Ethernet module, pins and SPI clock from build flags (only with WLED_USE_W5500)
+
+#ifdef WLED_USE_W5500
+// SPI Ethernet W5500: pins and bus settings are set at build time (-D W5500_SCK=... etc., GPIO number, -1 = not connected).
+// The default values below are placeholders for a breadboard test and must be checked against the real wiring.
+#ifndef W5500_SCK
+  #define W5500_SCK            12
+#endif
+#ifndef W5500_MISO
+  #define W5500_MISO           13
+#endif
+#ifndef W5500_MOSI
+  #define W5500_MOSI           11
+#endif
+#ifndef W5500_CS
+  #define W5500_CS             10
+#endif
+#ifndef W5500_INT
+  #define W5500_INT            14   // interrupt output of the W5500 (active low), required
+#endif
+#ifndef W5500_RST
+  #define W5500_RST            -1   // reset input of the W5500, -1 = not connected (software reset only)
+#endif
+#ifndef W5500_SPI_CLOCK_MHZ
+  #define W5500_SPI_CLOCK_MHZ  20
+#endif
+#ifndef W5500_RESET_LOW_US
+  #define W5500_RESET_LOW_US    2000   // RSTn low time in microseconds (datasheet W5500 v1.1.0, 5.5.1: at least 500)
+#endif
+#if W5500_RESET_LOW_US < 500
+  #error W5500_RESET_LOW_US must be at least 500 (W5500 datasheet v1.1.0, 5.5.1, RSTn low time)
+#endif
+#ifndef W5500_RESET_WAIT_MS
+  #define W5500_RESET_WAIT_MS    2      // wait after RSTn goes high (datasheet: PLL lock at most 1 ms)
+#endif
+#ifndef W5500_READY_TIMEOUT_MS
+  #define W5500_READY_TIMEOUT_MS 100    // maximum time to wait until the version register answers
+#endif
+#if W5500_SPI_CLOCK_MHZ > 26
+  #warning W5500_SPI_CLOCK_MHZ above 26: SPI pins routed through the GPIO matrix support at most 26 MHz in full duplex (ESP-IDF 4.4.8 SPI master)
+#endif
+
+#ifndef W5500_SPI_HOST
+  #define W5500_SPI_HOST       SPI3_HOST   // ESP32-S3: not the host of flash / PSRAM (SPI0/1) and not SPI2, which the global Arduino SPI object uses (SPI.begin() with SPI pins of the settings page)
+#endif
+#ifndef W5500_RX_TASK_STACK
+  #define W5500_RX_TASK_STACK  4096
+#endif
+#ifndef W5500_RX_TASK_PRIO
+  #define W5500_RX_TASK_PRIO   15
+#endif
+#endif
 
 
 //Hue error codes

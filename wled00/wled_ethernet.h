@@ -30,6 +30,13 @@ extern const ethernet_settings ethernetBoards[];
 
 #define WLED_ETH_RSVD_PINS_COUNT 6
 extern const managed_pin_type esp32_nonconfigurable_ethernet_pins[WLED_ETH_RSVD_PINS_COUNT];
+
+#ifdef WLED_USE_W5500
+// pins of the W5500 SPI Ethernet module (type WLED_ETH_W5500): SCK, MOSI, MISO, CS, INT, RST (-1 = not connected)
+#define WLED_W5500_PIN_COUNT 6
+extern const int8_t w5500_pins[WLED_W5500_PIN_COUNT];
+#include "w5500_eth.h"
+#endif
 #endif
 
 #endif

@@ -1,6 +1,9 @@
 #define WLED_DEFINE_GLOBAL_VARS //only in one source file, wled.cpp!
 #include "wled.h"
 #include "wled_ethernet.h"
+#ifdef WLED_USE_W5500
+#include "w5500_eth.h"
+#endif
 #include "ota_update.h"
 #ifdef WLED_ENABLE_AOTA
   #define NO_OTA_PORT
@@ -902,6 +905,16 @@ void WLED::handleConnection()
     wasConnected = false;
     return;
   }
+
+#ifdef WLED_USE_W5500
+  // W5500 link came up before WLED's event handler was registered (the W5500 starts while the configuration is loaded):
+  // do what WiFiEvent() does for ARDUINO_EVENT_ETH_CONNECTED
+  if (W5500Eth.linkUp() && !W5500Eth.wledSawLink) {
+    W5500Eth.wledSawLink = true;
+    DEBUG_PRINTLN(F("ETH-E: Connected (missed event)"));
+    if (!apActive) WiFi.disconnect(true);
+  }
+#endif
 
   byte stac = 0;
   if (apActive) {

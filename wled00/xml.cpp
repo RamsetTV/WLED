@@ -134,6 +134,17 @@ static void appendGPIOinfo(Print& settingsScript)
   #if defined(ARDUINO_ARCH_ESP32) && defined(WLED_USE_ETHERNET)
   if (ethernetType != WLED_ETH_NONE && ethernetType < WLED_NUM_ETH_TYPES) {
     if (!firstPin) settingsScript.print(',');
+    #ifdef WLED_USE_W5500
+    if (ethernetType == WLED_ETH_W5500) {
+      bool firstW5500Pin = true;
+      for (unsigned p=0; p<WLED_W5500_PIN_COUNT; p++) {
+        if (w5500_pins[p] < 0 || !W5500Eth.isStarted()) continue;
+        if (!firstW5500Pin) settingsScript.print(',');
+        settingsScript.print(w5500_pins[p]);
+        firstW5500Pin = false;
+      }
+    } else {
+    #endif
     for (unsigned p=0; p<WLED_ETH_RSVD_PINS_COUNT; p++) { settingsScript.printf("%d,",esp32_nonconfigurable_ethernet_pins[p].pin); }
     if (ethernetBoards[ethernetType].eth_power >= 0)    { settingsScript.printf("%d,",ethernetBoards[ethernetType].eth_power); }
     if (ethernetBoards[ethernetType].eth_mdc >= 0)      { settingsScript.printf("%d,",ethernetBoards[ethernetType].eth_mdc); }
@@ -150,6 +161,9 @@ static void appendGPIOinfo(Print& settingsScript)
         settingsScript.print(17);
         break;
     }
+    #ifdef WLED_USE_W5500
+    }
+    #endif
   }
   #endif
   settingsScript.print(F("];")); // rsvd
@@ -290,6 +304,9 @@ void getSettingsJS(byte subPage, Print& settingsScript)
 
     #if defined(ARDUINO_ARCH_ESP32) && defined(WLED_USE_ETHERNET)
     printSetFormValue(settingsScript,PSTR("ETH"),ethernetType);
+    #ifndef WLED_USE_W5500
+    settingsScript.print(F("gId('ethw').remove();")); // W5500 entry only if compiled in
+    #endif
     #else
     //hide ethernet setting if not compiled in
     settingsScript.print(F("gId('ethd').style.display='none';"));

@@ -1,10 +1,19 @@
 #include "Network.h"
+#if defined(ARDUINO_ARCH_ESP32) && defined(WLED_USE_W5500)
+#include "../../../w5500_eth.h"
+#endif
 
 IPAddress NetworkClass::localIP()
 {
   IPAddress localIP;
 #if defined(ARDUINO_ARCH_ESP32) && defined(WLED_USE_ETHERNET)
   localIP = ETH.localIP();
+  if (localIP[0] != 0) {
+    return localIP;
+  }
+#endif
+#if defined(ARDUINO_ARCH_ESP32) && defined(WLED_USE_W5500)
+  localIP = W5500Eth.linkUp() ? W5500Eth.localIP() : IPAddress();
   if (localIP[0] != 0) {
     return localIP;
   }
@@ -24,6 +33,11 @@ IPAddress NetworkClass::subnetMask()
     return ETH.subnetMask();
   }
 #endif
+#if defined(ARDUINO_ARCH_ESP32) && defined(WLED_USE_W5500)
+  if (W5500Eth.linkUp() && W5500Eth.localIP()[0] != 0) {
+    return W5500Eth.subnetMask();
+  }
+#endif
   if (WiFi.localIP()[0] != 0) {
     return WiFi.subnetMask();
   }
@@ -37,6 +51,11 @@ IPAddress NetworkClass::gatewayIP()
       return ETH.gatewayIP();
   }
 #endif
+#if defined(ARDUINO_ARCH_ESP32) && defined(WLED_USE_W5500)
+  if (W5500Eth.linkUp() && W5500Eth.localIP()[0] != 0) {
+      return W5500Eth.gatewayIP();
+  }
+#endif
   if (WiFi.localIP()[0] != 0) {
       return WiFi.gatewayIP();
   }
@@ -45,6 +64,12 @@ IPAddress NetworkClass::gatewayIP()
 
 void NetworkClass::localMAC(uint8_t* MAC)
 {
+#if defined(ARDUINO_ARCH_ESP32) && defined(WLED_USE_W5500)
+  if (W5500Eth.isStarted()) {
+    W5500Eth.macAddress(MAC);
+    return;
+  }
+#endif
 #if defined(ARDUINO_ARCH_ESP32) && defined(WLED_USE_ETHERNET)
   // ETH.macAddress(MAC); // Does not work because of missing ETHClass:: in ETH.ccp
 
@@ -78,6 +103,11 @@ bool NetworkClass::isConnected()
 
 bool NetworkClass::isEthernet()
 {
+#if defined(ARDUINO_ARCH_ESP32) && defined(WLED_USE_W5500)
+  if (W5500Eth.isStarted()) {
+    return (W5500Eth.localIP()[0] != 0) && W5500Eth.linkUp();
+  }
+#endif
 #if defined(ARDUINO_ARCH_ESP32) && defined(WLED_USE_ETHERNET)
   return (ETH.localIP()[0] != 0) && ETH.linkUp();
 #endif
