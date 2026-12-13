@@ -2,7 +2,7 @@
 #include <INA226_WE.h>
 
 #define INA226_ADDRESS 0x40 // Default I2C address for INA226
-// LED-Controller V2: Shunt in Mikroohm (Kommawerte in mOhm moeglich, z. B. 1,3 mOhm = 1300)
+// LED-Controller V2: shunt in micro-ohms (decimal mOhm values possible, e.g. 1.3 mOhm = 1300)
 #ifndef INA226_SHUNT_UOHM
 #define INA226_SHUNT_UOHM 1000000
 #endif
@@ -90,7 +90,7 @@ private:
     uint8_t _i2cAddress;
     uint16_t _checkInterval; // milliseconds, user settings is in seconds
     float _decimalFactor;    // a power of 10 factor. 1 would be no change, 10 is one decimal, 100 is two etc. User sees a power of 10 (0, 1, 2, ..)
-    uint32_t _shuntResistorUOhm; // Shunt resistor value in micro-ohms (Konfig-Seite: mOhm mit Komma)
+    uint32_t _shuntResistorUOhm; // Shunt resistor value in micro-ohms (config page: mOhm with decimals)
     uint16_t _currentRange;  // Expected maximum current in milliamps
 
     uint8_t _lastStatus = 0;
