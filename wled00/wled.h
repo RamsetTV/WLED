@@ -379,7 +379,10 @@ WLED_GLOBAL bool force802_3g _INIT(false);
   #if defined(LOLIN_WIFI_FIX) && (defined(CONFIG_IDF_TARGET_ESP32C3) || defined(CONFIG_IDF_TARGET_ESP32S2) || defined(CONFIG_IDF_TARGET_ESP32S3))
 WLED_GLOBAL uint8_t txPower _INIT(WIFI_POWER_8_5dBm);
   #else
-WLED_GLOBAL uint8_t txPower _INIT(WIFI_POWER_19_5dBm);
+    #ifndef WLED_TX_POWER
+      #define WLED_TX_POWER WIFI_POWER_19_5dBm
+    #endif
+WLED_GLOBAL uint8_t txPower _INIT(WLED_TX_POWER);
   #endif
 #endif
 #define WLED_WIFI_CONFIGURED isWiFiConfigured()
